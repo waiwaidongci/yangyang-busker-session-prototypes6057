@@ -55,6 +55,19 @@ K-modes 对两个类别向量计算字段不匹配数，用组内众数更新画
 
 验收可比较容量 0、5 下的安排数量及组合覆盖，核对输入中所有场次类别完全相同时无法拟合，打乱样本顺序后对照每条记录的画像和错配数。
 
+## 巡场问法
+
+巡场员现场来不及把五项都问齐。审批通过后，`POST /api/inquiries` 以一次约 0.22 门槛的审批结果为底，沿用当次画像，给每张巡场卡设问数上限，用原留出卡挑选问法：
+
+1. 请求携带 `run_id`、可选 `question_limit`（0–5，默认 5）与可选 `card_ids`；不传 `card_ids` 时直接取该审批运行的原留出卡。必须提供 `Idempotency-Key`。
+2. 对留出卡逐一枚举题目顺序，先让能定案的卡最多，再让最坏问数最少，最后看总问数，输出 `order` 与 `plan`。`plan.decided`/`plan.undecided`/`plan.worst_questions` 即该样本上的成绩。
+3. `POST /api/inquiries/{id}/cards/{card_id}/answers` 回填该卡已问到的字段（问到一项扣一次）。只有"缺项任意补齐都归同一画像"时才定案：任一未问项被补成能翻盘的取值，仍保持未定。
+4. 回填按确认先后（台账行序）生效；相同 `Idempotency-Key` 的重试重放已确认的结果，不重复扣次。回答与卡片记录不符返回 422，超过上限返回 409。
+5. `POST /api/inquiries/{id}/stops` 记录场地停问某项：该字段的旧答案退出判定，但已问次数照扣，再按剩余次数在仍可问的字段上重排问法。停问与回填一样按确认先后生效，重复键幂等。
+6. `GET /api/inquiries/{id}/events` 回读已交接的判定和当时的答案：每条确认都带 `outcome`，停问不会改写此前已回读的历史。
+
+验收可核对：问法在同一批留出卡上先比定案卡数、再比最坏问数；半途停问后旧答案不参与定案而扣次保留；同一键的回填重试不重复扣次；并发回填与停问按确认先后落账；已交接判定与其答案仍可回读。
+
 ## 观测与算法
 
 每行均需提供批次内唯一的 `id`。范围、参数默认值和错误由 `/api/workflow` 与 API 共同约束。
@@ -71,11 +84,12 @@ K-modes 对两个类别向量计算字段不匹配数，用组内众数更新画
 
 ## 源码
 
-- `backend/src/domain/` 定义观测、算法、复核门槛和样本。
-- `backend/src/routes/`、`schemas/`、`services/`、`models/` 分别处理 HTTP、数据结构、业务和查询。
+- `backend/src/domain/` 定义观测、算法、复核门槛和样本；`inquiry.py` 实现部分字段定案与问法选择。
+- `backend/src/routes/`、`schemas/`、`services/`、`models/` 分别处理 HTTP、数据结构、业务和查询；巡场问法见 `inquiry.py`，确认台账为 `inquiry_events` 表。
 - `backend/src/worker.py` 执行后台任务。PostgreSQL 保存队列和领取租约，Redis 加速唤醒并执行请求配额。
-- `backend/migrations/` 保存数据库约束。角色、作业状态及审核枚举同时见 `backend/src/enums.py`。
+- `backend/migrations/` 保存数据库约束。角色、作业状态、审核枚举与卡片状态同时见 `backend/src/enums.py`。
+- `backend/tests/` 使用 pytest 覆盖定案规则、问法排序、停问扣次、回填幂等与台账回读。
 
-本地开发使用 Python 3.11.2，容器构建时验证补丁版本。安装 `backend/requirements.txt` 并设置 `DATABASE_URL`、`REDIS_URL`、`JWT_SECRET` 后，在 `backend/` 执行 `uvicorn src.app:app` 及 `python -m src.worker`。也可以直接通过 Compose 验证完整工作流。
+本地开发使用 Python 3.11.2，容器构建时验证补丁版本。安装 `backend/requirements.txt` 并设置 `DATABASE_URL`、`REDIS_URL`、`JWT_SECRET` 后，在 `backend/` 执行 `uvicorn src.app:app` 及 `python -m src.worker`。也可以直接通过 Compose 验证完整工作流。测试在 `backend/` 下执行 `python -m pytest`（需要可用的 PostgreSQL，见 `tests/conftest.py`）。
 
 License: MIT

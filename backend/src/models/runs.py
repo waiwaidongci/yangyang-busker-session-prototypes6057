@@ -26,6 +26,13 @@ def retrieve(conn, run_id, lock=False):
     return conn.execute(statement, (run_id,)).fetchone()
 
 
+def approved(conn, run_id):
+    """The approving review row for a run, or ``None``."""
+    return conn.execute(
+        "SELECT verdict FROM reviews WHERE run_id=%s AND verdict='approve'", (run_id,),
+    ).fetchone()
+
+
 def latest(conn, state, limit, offset):
     if state is None:
         query = f"SELECT {SUMMARY} FROM runs"

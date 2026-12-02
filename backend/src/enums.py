@@ -17,3 +17,8 @@ class RunState(StrEnum):
 class Verdict(StrEnum):
     APPROVE = "approve"
     REJECT = "reject"
+
+
+class CardState(StrEnum):
+    OPEN = "open"
+    FINALISED = "finalised"

@@ -56,6 +56,13 @@ def fit_patterns(reference, count):
     return np.array(best[1]), best[2]
 
 
+def holdout_ids(rows):
+    """Card IDs the fixed-seed split treats as evaluation-only holdout."""
+    by_id = np.array(sorted(range(len(rows)), key=lambda i: rows[i]["id"]))
+    shuffled = np.random.default_rng(SEED).permutation(by_id)
+    return [rows[int(index)]["id"] for index in shuffled[::5]]
+
+
 def evaluate(rows, params):
     values = np.asarray([[row[field] for field in FIELDS] for row in rows])
     by_id = np.array(sorted(range(len(rows)), key=lambda i: rows[i]["id"]))
@@ -86,6 +93,7 @@ def evaluate(rows, params):
         },
         "diagnostics": {
             "fitting_rows": len(fitting), "holdout_rows": len(holdout), "sample_seed": SEED, "restarts": RESTARTS,
+            "holdout_ids": [rows[int(index)]["id"] for index in holdout],
             "stable_fit_iterations": iterations,
             "prototypes": [
                 {"session_pattern": label, **dict(zip(FIELDS, center.tolist()))}
